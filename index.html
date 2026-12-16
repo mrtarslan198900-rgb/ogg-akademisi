@@ -1257,7 +1257,16 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return structuredCloneSafe(DEFAULT_STATE);
         const parsed = JSON.parse(raw);
-        return { ...structuredCloneSafe(DEFAULT_STATE), ...parsed };
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return structuredCloneSafe(DEFAULT_STATE);
+        const merged = { ...structuredCloneSafe(DEFAULT_STATE), ...parsed };
+        merged.profile = { ...DEFAULT_STATE.profile, ...(parsed.profile && typeof parsed.profile === 'object' && !Array.isArray(parsed.profile) ? parsed.profile : {}) };
+        merged.settings = { ...DEFAULT_STATE.settings, ...(parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings) ? parsed.settings : {}) };
+        for (const key of ['completedLessons','wrongQuestionIds','favoriteQuestionIds','favoriteFlashcardIds','examHistory','customQuestions','customFlashcards']) if (!Array.isArray(merged[key])) merged[key] = [...DEFAULT_STATE[key]];
+        for (const key of ['answeredQuestions','flashcardProgress']) if (!merged[key] || typeof merged[key] !== 'object' || Array.isArray(merged[key])) merged[key] = {};
+        if (!Array.isArray(merged.weeklyActivity) || merged.weeklyActivity.length !== 7) merged.weeklyActivity = [...DEFAULT_STATE.weeklyActivity];
+        if (!Array.isArray(merged.dailyChecklist)) merged.dailyChecklist = structuredCloneSafe(DEFAULT_STATE.dailyChecklist);
+        if (!Number.isFinite(merged.streak) || merged.streak < 0) merged.streak = DEFAULT_STATE.streak;
+        return merged;
       } catch (_) {
         return structuredCloneSafe(DEFAULT_STATE);
       }
@@ -1842,6 +1851,7 @@
       const pct = list.length ? Math.round(((UIFilter.fcIndex + 1) / list.length) * 100) : 0;
 
       return `
+        <div class="card" style="margin-bottom:14px;border-left:4px solid var(--status-warning);"><strong>İçerik doğrulama notu</strong><p style="margin-top:5px;color:var(--text-secondary);font-size:.88rem;">Kartlar otomatik oluşturulmuş çalışma taslaklarıdır; her kartın mevzuat doğruluğu ayrıca kontrol edilmelidir.</p></div>
         <div class="filter-bar">
           <select class="select-control" style="max-width:280px;" onchange="UIFilter.fcCatId=this.value; UIFilter.fcIndex=0; UIFilter.fcFlipped=false; renderMainView();">
             <option value="all" ${UIFilter.fcCatId === 'all' ? 'selected' : ''}>Tüm Kategoriler (${getAllFlashcards().length} Kart)</option>
@@ -2027,6 +2037,7 @@
       const letters = ['A', 'B', 'C', 'D', 'E'];
 
       return `
+        <div class="card" style="margin-bottom:14px;border-left:4px solid var(--status-warning);"><strong>İçerik doğrulama notu</strong><p style="margin-top:5px;color:var(--text-secondary);font-size:.88rem;">Sorular konu şablonlarından otomatik oluşturulmuştur; resmî sınav sorusu veya tek tek doğrulanmış mevzuat sorusu değildir.</p></div>
         <div class="grid-4" style="margin-bottom:16px;">
           <div class="card" style="padding:14px;">
             <div style="font-size:0.74rem; color:var(--text-muted); font-weight:700;">TOPLAM SORU HAVUZU</div>
@@ -2895,7 +2906,7 @@
       const hasSolvedAny = Object.keys(AppState.answeredQuestions).length > 0;
 
       return [
-        { no: 1, name: 'Soru sayısı testi (2.000 gerçek soru)', status: allQ.length === 2000 ? 'Başarılı' : 'Başarısız', detail: `${allQ.length} / 2.000 soru` },
+        { no: 1, name: 'Soru havuzu sayısı (şablon üretimi)', status: allQ.length === 2000 ? 'Uyarı' : 'Başarısız', detail: `${allQ.length} otomatik çalışma sorusu; resmî soru olarak doğrulanmadı` },
         { no: 2, name: 'Benzersiz soru ID testi', status: idSet.size === allQ.length ? 'Başarılı' : 'Başarısız', detail: `${idSet.size} benzersiz ID` },
         { no: 3, name: 'Tekrarlanan soru metni testi', status: textSet.size === allQ.length ? 'Başarılı' : 'Başarısız', detail: `${textSet.size} farklı soru metni` },
         { no: 4, name: 'Anlamsal benzerlik taraması (ilk 250 soru)', status: highSimilarityPairs === 0 ? 'Başarılı' : 'Uyarı', detail: `${highSimilarityPairs} yüksek benzerlikli çift` },
@@ -2903,7 +2914,7 @@
         { no: 6, name: 'Doğru cevap anahtarı tutarlılık testi', status: allHaveValidAns ? 'Başarılı' : 'Başarısız', detail: allHaveValidAns ? 'Geçerli indeks (0-4)' : 'Geçersiz indeks var' },
         { no: 7, name: 'Doğru ve yanlış seçenek açıklama testi', status: allHaveExp ? 'Başarılı' : 'Başarısız', detail: allHaveExp ? 'Açıklama alanları dolu' : 'Eksik açıklama var' },
         { no: 8, name: '13 Müfredat kategorisi dağılım testi', status: allCatsValid && Object.keys(window.OGG_DATA_BANK.byCategory).length === 13 ? 'Başarılı' : 'Başarısız', detail: '13 kategori doğrulandı' },
-        { no: 9, name: '500 benzersiz bilgi kartı testi', status: allFc.length === 500 && fcIdSet.size === 500 && fcFrontSet.size === 500 ? 'Başarılı' : 'Başarısız', detail: `${allFc.length} kart (${fcFrontSet.size} farklı ön yüz)` },
+        { no: 9, name: 'Bilgi kartı havuzu (otomatik taslak)', status: allFc.length === 500 && fcIdSet.size === 500 && fcFrontSet.size === 500 ? 'Uyarı' : 'Başarısız', detail: `${allFc.length} otomatik kart taslağı; içerik doğruluğu tek tek onaylanmadı` },
         { no: 10, name: 'LocalStorage kalıcı kayıt testi', status: storageOk ? 'Başarılı' : 'Başarısız', detail: storageOk ? 'Okuma/yazma doğrulandı' : 'Depolama erişimi kısıtlı' },
         { no: 11, name: 'Motion Design CSS token sistemi testi', status: motionTokensOk ? 'Başarılı' : 'Başarısız', detail: getComputedStyle(document.documentElement).getPropertyValue('--duration-normal').trim() },
         { no: 12, name: 'Mobil alt navigasyon & responsive yapı testi', status: mobileNavExists ? 'Başarılı' : 'Başarısız', detail: mobileNavExists ? 'Alt menü ve çekmece hazır' : 'Eksik eleman' },
